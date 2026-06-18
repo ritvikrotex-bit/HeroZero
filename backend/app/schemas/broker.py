@@ -14,6 +14,10 @@ class BrokerBase(BaseModel):
     mt5_login: str = Field(..., min_length=1, max_length=64, examples=["51234567"])
     server: str = Field(..., min_length=1, max_length=255, examples=["ICMarkets-Live01"])
     leverage: int = Field(default=100, ge=1, le=10000, examples=[500])
+    # Broker/MT5 server clock offset from UTC, in minutes (e.g. GMT+2 -> 120).
+    server_utc_offset_minutes: int = Field(
+        default=0, ge=-720, le=840, examples=[120]
+    )
 
 
 class BrokerCreate(BrokerBase):
@@ -28,6 +32,7 @@ class BrokerUpdate(BaseModel):
     password: str | None = Field(default=None, min_length=1, max_length=256)
     server: str | None = Field(default=None, min_length=1, max_length=255)
     leverage: int | None = Field(default=None, ge=1, le=10000)
+    server_utc_offset_minutes: int | None = Field(default=None, ge=-720, le=840)
     status: BrokerStatus | None = None
 
 

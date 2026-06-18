@@ -30,6 +30,12 @@ class Settings(BaseSettings):
         alias="FRONTEND_ORIGIN",
     )
 
+    # Background schedule generation (entry schedules only — never executes trades).
+    scheduler_enabled: bool = Field(default=False, alias="SCHEDULER_ENABLED")
+    scheduler_interval_seconds: int = Field(
+        default=60, alias="SCHEDULER_INTERVAL_SECONDS"
+    )
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -1,16 +1,38 @@
 """FastAPI application entrypoint."""
 from __future__ import annotations
 
-from fastapi import FastAPI
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
 from app.core.config import settings
+from app.services.exceptions import DomainValidationError, EntityNotFoundError
+from app.services.scheduling.scheduler import shutdown_scheduler, start_scheduler
+
+logging.basicConfig(level=logging.INFO)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Schedule generation runs only if SCHEDULER_ENABLED=true. It prepares
+    # entry schedules; it never executes trades.
+    start_scheduler()
+    try:
+        yield
+    finally:
+        shutdown_scheduler()
+
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.1.0",
+    version="0.2.0",
     description="Cross-broker news trading platform — Python brain, MT5 hands.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -20,6 +42,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(EntityNotFoundError)
+async def _entity_not_found(_: Request, exc: EntityNotFoundError) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(DomainValidationError)
+async def _domain_validation(_: Request, exc: DomainValidationError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": exc.message})
+
 
 app.include_router(api_router, prefix=settings.api_v1_prefix)
 

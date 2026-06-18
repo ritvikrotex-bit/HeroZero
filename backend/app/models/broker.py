@@ -5,8 +5,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, Integer, String, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import DateTime, Enum, Integer, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -24,7 +23,9 @@ class Broker(Base):
     __tablename__ = "brokers"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
+        # Generic Uuid: renders as native UUID on PostgreSQL, CHAR(32) on SQLite
+        # (so the service/repository layer is testable without Postgres).
+        Uuid(as_uuid=True),
         primary_key=True,
         default=uuid.uuid4,
     )
@@ -34,6 +35,11 @@ class Broker(Base):
     password_encrypted: Mapped[str] = mapped_column(String(512), nullable=False)
     server: Mapped[str] = mapped_column(String(255), nullable=False)
     leverage: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    # Broker/MT5 server clock offset from UTC, in minutes (e.g. GMT+2 -> 120).
+    # Used by the Time Conversion Engine to compute broker-local entry times.
+    server_utc_offset_minutes: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     status: Mapped[BrokerStatus] = mapped_column(
         Enum(
             BrokerStatus,

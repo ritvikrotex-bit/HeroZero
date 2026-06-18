@@ -73,50 +73,73 @@ class MT5ExecutionClient(Protocol):
 
 ## 5. Data model (target)
 
-Implemented now:
+Implemented now (Phase 1 + Phase 2 — intelligence layer):
 
-| Table     | Purpose                                                            |
-| --------- | ----------------------------------------------------------------- |
-| `brokers` | MT5 account connections (login, server, leverage, status, secret) |
+| Table             | Purpose                                                              |
+| ----------------- | ------------------------------------------------------------------- |
+| `brokers`         | MT5 connections (login, server, leverage, status, **utc offset**)   |
+| `news_events`     | name, impact, category, canonical symbol, UTC time, active flag     |
+| `broker_pairs`    | two distinct brokers traded against each other (A ↔ B)               |
+| `symbol_mappings` | per-pair translation: `base_symbol` → broker A / broker B symbols    |
+| `strategies`      | pair + mapping + direction (BUY A/SELL B…) + entry/exit offsets      |
+| `entry_schedules` | generated "prepared trades": all UTC + broker-server times, sides    |
 
 Planned next (per spec):
 
 | Table              | Purpose                                            |
 | ------------------ | -------------------------------------------------- |
 | `users`            | admin auth / user management                        |
-| `news_events`      | name, impact, category, symbol, UTC time            |
-| `symbol_mappings`  | per-broker symbol translation (XAUUSD→GOLD …)       |
-| `strategies`       | broker-pair config (BUY A / SELL B, entry offset)   |
 | `trades`           | per-leg execution records (prices, lots, P/L)       |
 | `spread_snapshots` | T-10/T-5/T-2/T-1/T0/+30s/+1m/+5m spread series       |
 | `execution_stats`  | send/receive/fill timestamps, slippage, fill delay  |
 | `broker_scores`    | rolling 0–100 score from spread/slippage/latency    |
+
+### Intelligence layer (Phase 2)
+
+The "brain that prepares trades before news" — all backend, no execution:
+
+- **News Engine** — `NewsService` + `news_events`.
+- **Time Conversion Engine** — pure `TimeConversionService`: UTC → broker-server
+  wall clock, entry time (news − offset), exit time (news + offset). Heavily
+  unit-tested; the highest-risk logic in the system.
+- **Broker Pair Engine** — `BrokerPairService` (two distinct brokers).
+- **Symbol Mapping Engine** — `SymbolMappingService`; the strategy/scheduler
+  **always** use mapped per-broker symbols (never assume identical).
+- **Strategy Engine** — `StrategyService`; direction → per-broker BUY/SELL sides
+  via pure `resolve_sides`.
+- **Entry Schedule Engine** — `EntryScheduleService.generate_all()` joins active
+  news × enabled strategies and idempotently upserts fully-computed schedules.
+  Driven on demand (`POST /entry-schedules/generate`) or by APScheduler — see
+  [`SCHEDULER.md`](SCHEDULER.md).
 
 ## 6. Real-time layer (planned)
 
 WebSocket channels for: broker status, live spreads, margin/equity, trade updates.
 Backed by a Redis pub/sub or in-process broadcaster.
 
-## 7. Scheduling (planned)
+## 7. Scheduling (implemented — generation only)
 
-APScheduler computes, per news event and per broker server-time, the exact entry instant
-(news_time − offset) and fires execution commands through `MT5ExecutionClient`.
+APScheduler periodically computes, per news event and per broker server-time, the
+exact entry instant (news_time − offset) and stores it as an `entry_schedule`.
+It does **not** yet fire execution commands. Full design: [`SCHEDULER.md`](SCHEDULER.md).
 
 ## 8. Roadmap / phases
 
-1. **Architecture & DB design** — ✅ in progress (this doc + brokers slice)
-2. Backend core engine (news, strategy, risk, symbol mapping)
-3. MQL5 execution agent (`RealMT5Client` + EA)
-4. Dashboard (all MVP screens)
-5. Analytics engine (spread/slippage/latency reports)
-6. Risk engine (margin %, exposure, drawdown, emergency close-all)
-7. Broker ranking system (0–100 scoring)
-8. Testing & production-readiness
+1. **Broker Management** — ✅ done (migration → model → repo → service → MT5 client → API → React)
+2. **News + Time + Pairing + Symbol Mapping + Strategy + Entry Schedules** — ✅ done (backend)
+3. Spread collection engine + execution analytics engine
+4. Risk engine + lot scaling engine
+5. MQL5 EA + bridge + trade execution (`RealMT5Client`)
+6. Broker scoring engine (0–100)
+7. Dashboard, reports, monitoring
+8. Deployment (out of scope here)
 
 Deployment is intentionally out of scope.
 
-## 9. Current vertical slice
+## 9. Build status
 
-**Broker Management** — chosen first because every other entity (news targeting, strategy
-pairing, risk calc, execution) depends on broker connections existing. It exercises every
-layer: migration → model → repository → service → MT5 client → route → typed API → React UI.
+- **Phase 1 — Broker Management**: full vertical slice incl. React UI.
+- **Phase 2 — Trading Intelligence Foundation**: News, Time Conversion, Broker
+  Pair, Symbol Mapping, Strategy and Entry Schedule engines — backend only
+  (models, migrations, schemas, repositories, services, REST API, APScheduler,
+  unit tests). No dashboards, no execution logic, no MQL5 yet (by design).

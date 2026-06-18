@@ -45,6 +45,7 @@ class BrokerService:
             password_encrypted=encrypt_secret(data.password),
             server=data.server,
             leverage=data.leverage,
+            server_utc_offset_minutes=data.server_utc_offset_minutes,
             status=BrokerStatus.INACTIVE,
         )
         return await self.repo.add(broker)
@@ -61,6 +62,8 @@ class BrokerService:
             broker.server = data.server
         if data.leverage is not None:
             broker.leverage = data.leverage
+        if data.server_utc_offset_minutes is not None:
+            broker.server_utc_offset_minutes = data.server_utc_offset_minutes
         if data.status is not None:
             broker.status = data.status
         await self.session.flush()

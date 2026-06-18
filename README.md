@@ -37,8 +37,7 @@ HeroZero/
 
 ## What's implemented so far
 
-This repo currently contains the **first vertical slice: Broker Management**, proving the
-full stack end-to-end:
+**Phase 1 — Broker Management** (full vertical slice, incl. UI):
 
 - PostgreSQL `brokers` table (Alembic migration)
 - FastAPI CRUD + `POST /brokers/{id}/test-connection`
@@ -47,7 +46,25 @@ full stack end-to-end:
   MT5/MQL5 client can be dropped in later without touching business logic
 - React page: broker list, add-broker form, live status badges, "Test Connection"
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full target design and roadmap.
+**Phase 2 — Trading Intelligence Foundation** (backend only — the "brain that prepares
+trades before news"; no dashboards / no execution yet):
+
+- **News Engine**, **Broker Pair Engine**, **Symbol Mapping Engine**, **Strategy Engine**
+  (`news_events`, `broker_pairs`, `symbol_mappings`, `strategies`)
+- **Time Conversion Engine** — pure, unit-tested UTC ↔ broker-server-time math
+- **Entry Schedule Engine** — idempotent generation of fully-computed "prepared trades"
+  (`entry_schedules`), on demand via `POST /entry-schedules/generate` or via APScheduler
+- Full REST API for all entities + **28 passing unit tests** (`pytest`)
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/SCHEDULER.md`](docs/SCHEDULER.md).
+
+### Running tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest                      # 28 tests, in-memory SQLite — no Postgres needed
+```
 
 ---
 
