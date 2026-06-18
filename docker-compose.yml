@@ -1,0 +1,22 @@
+# Local development database only. NOT a deployment artifact.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: herozero-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: herozero
+      POSTGRES_PASSWORD: herozero
+      POSTGRES_DB: herozero
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U herozero -d herozero"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
