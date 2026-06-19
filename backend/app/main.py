@@ -17,14 +17,28 @@ from app.services.scheduling.scheduler import shutdown_scheduler, start_schedule
 logging.basicConfig(level=logging.INFO)
 
 
+async def _maybe_start_zmq_bridge():
+    """Start the ZeroMQ ROUTER bridge only when EXECUTION_TRANSPORT=zmq."""
+    if settings.execution_transport != "zmq":
+        return None
+    from app.services.execution.zmq_bridge import init_bridge
+
+    bridge = init_bridge(settings.zmq_bind_address, settings.zmq_request_timeout_ms)
+    await bridge.start()
+    return bridge
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # Schedule generation runs only if SCHEDULER_ENABLED=true. It prepares
     # entry schedules; it never executes trades.
     start_scheduler()
+    bridge = await _maybe_start_zmq_bridge()
     try:
         yield
     finally:
+        if bridge is not None:
+            await bridge.stop()
         shutdown_scheduler()
 
 

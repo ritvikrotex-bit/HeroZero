@@ -54,9 +54,22 @@ trades before news"; no dashboards / no execution yet):
 - **Time Conversion Engine** — pure, unit-tested UTC ↔ broker-server-time math
 - **Entry Schedule Engine** — idempotent generation of fully-computed "prepared trades"
   (`entry_schedules`), on demand via `POST /entry-schedules/generate` or via APScheduler
-- Full REST API for all entities + **28 passing unit tests** (`pytest`)
+- Full REST API for all entities
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/SCHEDULER.md`](docs/SCHEDULER.md).
+**Phase 3 — Execution layer** (FastAPI → ZeroMQ → MQL5 EA; the "hands"):
+
+- `ExecutionService` opens the two legs of a prepared schedule (**BUY A / SELL B**)
+  and can close them; results recorded in `order_executions`
+- Pluggable `ExecutionTransport`: **mock by default** (works/tests with no MT5) or a
+  **ZeroMQ ROUTER bridge** to real MQL5 EAs (`EXECUTION_TRANSPORT=zmq`)
+- The MQL5 EA: [`mql5/HeroZeroExecutionEA.mq5`](mql5/HeroZeroExecutionEA.mq5)
+- `POST /entry-schedules/{id}/execute`, `POST /entry-schedules/{id}/close`, `GET /executions`
+
+**45 passing unit tests** (`pytest`) cover time conversion, schedule generation,
+the wire protocol, and execution (fills, partial rejection, close, idempotency).
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/SCHEDULER.md`](docs/SCHEDULER.md),
+and [`docs/EXECUTION.md`](docs/EXECUTION.md).
 
 ### Running tests
 

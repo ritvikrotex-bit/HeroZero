@@ -5,9 +5,15 @@ import uuid
 
 from fastapi import APIRouter, Query, status
 
-from app.api.deps import EntryScheduleServiceDep
+from app.api.deps import EntryScheduleServiceDep, ExecutionServiceDep
+from app.core.config import settings
 from app.models.enums import ScheduleStatus
 from app.schemas.entry_schedule import EntryScheduleRead, GenerateSchedulesResult
+from app.schemas.execution import (
+    ExecuteRequest,
+    ExecutionResult,
+    OrderExecutionRead,
+)
 
 router = APIRouter(prefix="/entry-schedules", tags=["entry-schedules"])
 
@@ -49,6 +55,38 @@ async def generate_entry_schedules(
         total_active_news=summary.total_active_news,
         total_enabled_strategies=summary.total_enabled_strategies,
     )
+
+
+def _to_result(schedule, legs) -> ExecutionResult:
+    return ExecutionResult(
+        entry_schedule_id=schedule.id,
+        schedule_status=schedule.status,
+        legs=[OrderExecutionRead.model_validate(leg) for leg in legs],
+    )
+
+
+@router.post("/{schedule_id}/execute", response_model=ExecutionResult)
+async def execute_entry_schedule(
+    schedule_id: uuid.UUID,
+    service: ExecutionServiceDep,
+    payload: ExecuteRequest | None = None,
+) -> ExecutionResult:
+    """Execute both legs of a prepared schedule (BUY A / SELL B). Idempotent:
+    refuses to re-execute a schedule that already has filled orders."""
+    req = payload or ExecuteRequest(volume=settings.default_order_volume)
+    schedule, legs = await service.execute_schedule(
+        schedule_id, volume=req.volume, deviation_points=req.deviation_points
+    )
+    return _to_result(schedule, legs)
+
+
+@router.post("/{schedule_id}/close", response_model=ExecutionResult)
+async def close_entry_schedule(
+    schedule_id: uuid.UUID, service: ExecutionServiceDep
+) -> ExecutionResult:
+    """Close all filled positions previously opened for this schedule."""
+    schedule, legs = await service.close_schedule(schedule_id)
+    return _to_result(schedule, legs)
 
 
 @router.get("/{schedule_id}", response_model=EntryScheduleRead)

@@ -36,6 +36,12 @@ class Settings(BaseSettings):
         default=60, alias="SCHEDULER_INTERVAL_SECONDS"
     )
 
+    # Execution layer. "mock" works without MT5; "zmq" talks to real MQL5 EAs.
+    execution_transport: str = Field(default="mock", alias="EXECUTION_TRANSPORT")
+    zmq_bind_address: str = Field(default="tcp://*:5555", alias="ZMQ_BIND_ADDRESS")
+    zmq_request_timeout_ms: int = Field(default=5000, alias="ZMQ_REQUEST_TIMEOUT_MS")
+    default_order_volume: float = Field(default=0.01, alias="DEFAULT_ORDER_VOLUME")
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -33,12 +33,24 @@ class ExitMethod(str, enum.Enum):
 
 
 class ScheduleStatus(str, enum.Enum):
-    """Lifecycle of a generated entry schedule (NOT trade execution state)."""
+    """Lifecycle of a generated entry schedule."""
 
     PENDING = "pending"        # generated, awaiting its entry window
-    SCHEDULED = "scheduled"    # handed to the (future) execution layer
+    SCHEDULED = "scheduled"    # handed to the execution layer
+    EXECUTED = "executed"      # both legs sent and filled
+    FAILED = "failed"          # one or both legs rejected / errored
     CANCELLED = "cancelled"    # superseded / disabled before entry
     EXPIRED = "expired"        # entry window passed without execution
+
+
+class ExecutionStatus(str, enum.Enum):
+    """Lifecycle of a single order leg sent to a broker EA."""
+
+    PENDING = "pending"        # command created, not yet acknowledged
+    FILLED = "filled"          # market order accepted and filled
+    REJECTED = "rejected"      # broker rejected the order
+    ERROR = "error"            # transport / EA error (no fill)
+    CLOSED = "closed"          # a previously filled position was closed
 
 
 # Number of seconds for the common "enter before news" presets.
