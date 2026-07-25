@@ -20,6 +20,13 @@ class MockExecutionTransport(ExecutionTransport):
         self._reject_symbols = reject_symbols or set()
         self._ticket_seq = 1_000_000
 
+    def name(self) -> str:
+        return "mock"
+
+    def connected_broker_ids(self) -> set[str] | None:
+        # The mock has no real connections; all brokers are assumed reachable.
+        return None
+
     async def _sleep(self) -> None:
         if self._latency_ms:
             await asyncio.sleep(self._latency_ms / 1000)

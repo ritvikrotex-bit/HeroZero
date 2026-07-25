@@ -51,3 +51,16 @@ class ExecutionResult(BaseModel):
     entry_schedule_id: uuid.UUID
     schedule_status: ScheduleStatus
     legs: list[OrderExecutionRead]
+
+
+class TransportStatus(BaseModel):
+    """Live execution-transport readiness — check before arming a schedule."""
+
+    transport: str = Field(description='Active transport, e.g. "mock" or "zmq"')
+    connected_brokers: list[str] | None = Field(
+        default=None,
+        description=(
+            "Broker ids with a connected EA, or null when the transport cannot "
+            "report connectivity (mock — all brokers assumed reachable)"
+        ),
+    )

@@ -17,6 +17,12 @@ class ZmqExecutionTransport(ExecutionTransport):
     def __init__(self, bridge: ZmqBridge):
         self._bridge = bridge
 
+    def name(self) -> str:
+        return "zmq"
+
+    def connected_broker_ids(self) -> set[str] | None:
+        return self._bridge.connected_broker_ids()
+
     async def open_order(
         self, broker_id: uuid.UUID, command: OpenOrderCommand, *, request_id: str
     ) -> OrderResult:
