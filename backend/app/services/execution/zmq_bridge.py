@@ -24,6 +24,11 @@ logger = logging.getLogger("herozero.zmq")
 
 
 class ZmqBridge:
+    # An EA is considered "connected" if a REGISTER/PING/REPLY was seen within
+    # this window. EAs heartbeat every ~10s (HeartbeatSec), so 30s tolerates a
+    # couple of missed beats before we treat the EA as gone.
+    LIVENESS_WINDOW_S = 30.0
+
     def __init__(self, bind_address: str, request_timeout_ms: int):
         self._bind_address = bind_address
         self._request_timeout = request_timeout_ms / 1000
@@ -64,12 +69,19 @@ class ZmqBridge:
         assert self._socket is not None
         while True:
             try:
-                identity, payload = await self._socket.recv_multipart()
+                frames = await self._socket.recv_multipart()
             except asyncio.CancelledError:
                 raise
             except Exception:  # pragma: no cover - transport noise
                 logger.exception("ZMQ recv error")
                 continue
+            if not frames:  # pragma: no cover - defensive
+                continue
+            # A raw DEALER → ROUTER message is [identity, payload]; a REQ-style
+            # peer would insert an empty delimiter ([identity, b"", payload]).
+            # Take first as identity and last as payload so either framing works
+            # instead of being silently dropped on an unpack error.
+            identity, payload = frames[0], frames[-1]
             try:
                 self._handle(identity, payload.decode("utf-8", errors="replace"))
             except Exception:  # pragma: no cover
@@ -114,6 +126,16 @@ class ZmqBridge:
 
     def registered_brokers(self) -> list[str]:
         return list(self._identities.keys())
+
+    def connected_broker_ids(self) -> set[str]:
+        """Brokers whose EA has registered and been heard from recently."""
+        now = time.time()
+        return {
+            broker_id
+            for broker_id, last in self._last_seen.items()
+            if broker_id in self._identities
+            and now - last <= self.LIVENESS_WINDOW_S
+        }
 
 
 # Module-level singleton, started/stopped by the FastAPI lifespan.

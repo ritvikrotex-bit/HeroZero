@@ -55,7 +55,8 @@ int OnInit()
      }
 
    g_trade.SetExpertMagicNumber(MagicNumber);
-   g_trade.SetTypeFillingBySymbol(_Symbol);
+   // Filling mode is set per traded symbol in HandleOpen (the EA may trade a
+   // symbol other than the chart it's attached to).
 
    SendRegister();
    EventSetMillisecondTimer(PollMs);
@@ -117,6 +118,9 @@ void HandleOpen(const string rid, const string symbol, const string side,
       Reply(rid, "error", 0, 0.0, "unknown symbol");
       return;
      }
+   // Use the filling mode this symbol actually allows, otherwise a broker that
+   // requires FOK/IOC rejects the order with "Unsupported filling mode".
+   g_trade.SetTypeFillingBySymbol(symbol);
    g_trade.SetDeviationInPoints(deviation);
 
    bool ok = false;

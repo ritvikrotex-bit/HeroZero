@@ -35,6 +35,20 @@ class TransportError(Exception):
 
 @runtime_checkable
 class ExecutionTransport(Protocol):
+    def name(self) -> str:
+        """Short transport identifier, e.g. ``"mock"`` or ``"zmq"``."""
+        ...
+
+    def connected_broker_ids(self) -> set[str] | None:
+        """Broker ids (as strings) with a live EA connection right now.
+
+        Returns ``None`` when the transport cannot report connectivity (e.g. the
+        mock), meaning all brokers are assumed reachable and the preflight check
+        is skipped. The ZeroMQ transport returns a concrete set so execution can
+        refuse to open a one-sided position when an EA is missing.
+        """
+        ...
+
     async def open_order(
         self, broker_id: uuid.UUID, command: OpenOrderCommand, *, request_id: str
     ) -> OrderResult:

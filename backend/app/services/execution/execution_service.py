@@ -50,6 +50,17 @@ class ExecutionService:
         self.executions = OrderExecutionRepository(session)
 
     # ---- read --------------------------------------------------------------
+    def transport_status(self) -> dict:
+        """Which transport is active and which broker EAs are connected — so an
+        operator can confirm both legs are live before arming a schedule."""
+        connected = self.transport.connected_broker_ids()
+        return {
+            "transport": self.transport.name(),
+            "connected_brokers": (
+                sorted(connected) if connected is not None else None
+            ),
+        }
+
     async def list_executions(
         self, *, entry_schedule_id: uuid.UUID | None = None
     ) -> Sequence[OrderExecution]:
@@ -81,6 +92,8 @@ class ExecutionService:
                     "(CUSTOM); cannot execute"
                 )
 
+        self._preflight_connectivity(legs)
+
         results: list[OrderExecution] = []
         for leg in legs:
             results.append(
@@ -88,11 +101,67 @@ class ExecutionService:
             )
 
         all_filled = all(e.status == ExecutionStatus.FILLED for e in results)
-        schedule.status = (
-            ScheduleStatus.EXECUTED if all_filled else ScheduleStatus.FAILED
-        )
+        if all_filled:
+            schedule.status = ScheduleStatus.EXECUTED
+        else:
+            # A partial fill leaves naked, one-directional exposure right before
+            # news. Auto-unwind: close whatever filled so both books end flat.
+            await self._unwind_filled(results)
+            schedule.status = ScheduleStatus.FAILED
         await self.session.flush()
         return schedule, results
+
+    def _preflight_connectivity(self, legs: list[_Leg]) -> None:
+        """Refuse to open anything unless every leg's EA is connected.
+
+        This kills the most common cause of a one-sided position: firing while
+        one broker's EA isn't attached/registered. Transports that can't report
+        connectivity (the mock) return None and skip the check.
+        """
+        connected = self.transport.connected_broker_ids()
+        if connected is None:
+            return
+        missing = [
+            f"{leg.role}({leg.broker_id})"
+            for leg in legs
+            if str(leg.broker_id) not in connected
+        ]
+        if missing:
+            raise DomainValidationError(
+                "cannot execute — EA not connected for broker leg(s): "
+                + ", ".join(missing)
+            )
+
+    async def _unwind_filled(self, results: list[OrderExecution]) -> None:
+        for execution in results:
+            if execution.status == ExecutionStatus.FILLED:
+                await self._unwind_leg(execution)
+
+    async def _unwind_leg(self, execution: OrderExecution) -> None:
+        """Close a leg that filled while its pair did not. If the close itself
+        fails the position is still open — flag it loudly for the operator."""
+        if execution.ticket is None:  # pragma: no cover - filled implies a ticket
+            return
+        request_id = uuid.uuid4().hex
+        try:
+            result = await self.transport.close_order(
+                execution.broker_id, execution.ticket, request_id=request_id
+            )
+        except TransportError as exc:
+            execution.error_message = (
+                f"AUTO-UNWIND FAILED (position still OPEN): {exc}"
+            )
+            return
+        if result.ok:
+            execution.status = ExecutionStatus.CLOSED
+            execution.close_price = result.price
+            execution.closed_at = _now()
+            execution.error_message = "auto-unwound: opposite leg failed"
+        else:
+            execution.error_message = (
+                "AUTO-UNWIND FAILED (position still OPEN): "
+                + (result.error or "close rejected")
+            )
 
     async def _open_leg(
         self,
