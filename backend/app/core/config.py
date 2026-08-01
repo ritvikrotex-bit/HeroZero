@@ -18,7 +18,10 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
 
     database_url: str = Field(
-        default="postgresql+psycopg://herozero:herozero@localhost:5432/herozero",
+        # Local dev default: a SQLite file — no external database to install/run.
+        # Production sets DATABASE_URL to Postgres, e.g.
+        #   postgresql+psycopg://user:pass@host:5432/herozero
+        default="sqlite+aiosqlite:///./herozero.db",
         alias="DATABASE_URL",
     )
     secret_encryption_key: str = Field(

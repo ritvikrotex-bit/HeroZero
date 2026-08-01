@@ -30,9 +30,8 @@ HeroZero/
 │       ├── features/   feature-scoped UI + data hooks (brokers, …)
 │       ├── components/ shared UI primitives
 │       └── lib/        API client, utilities
-├── docs/
-│   └── ARCHITECTURE.md
-└── docker-compose.yml  local PostgreSQL for development only
+└── docs/
+    └── ARCHITECTURE.md
 ```
 
 ## What's implemented so far
@@ -65,8 +64,9 @@ trades before news"; no dashboards / no execution yet):
 - The MQL5 EA: [`mql5/HeroZeroExecutionEA.mq5`](mql5/HeroZeroExecutionEA.mq5)
 - `POST /entry-schedules/{id}/execute`, `POST /entry-schedules/{id}/close`, `GET /executions`
 
-**45 passing unit tests** (`pytest`) cover time conversion, schedule generation,
-the wire protocol, and execution (fills, partial rejection, close, idempotency).
+**49 passing unit tests** (`pytest`) cover time conversion, schedule generation,
+the wire protocol, and execution (fills, partial rejection, auto-unwind, close,
+idempotency, preflight connectivity).
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/SCHEDULER.md`](docs/SCHEDULER.md),
 and [`docs/EXECUTION.md`](docs/EXECUTION.md).
@@ -76,7 +76,7 @@ and [`docs/EXECUTION.md`](docs/EXECUTION.md).
 ```bash
 cd backend
 pip install -r requirements-dev.txt
-pytest                      # 28 tests, in-memory SQLite — no Postgres needed
+pytest                      # 49 tests, in-memory SQLite — no external DB needed
 ```
 
 ---
@@ -85,13 +85,11 @@ pytest                      # 28 tests, in-memory SQLite — no Postgres needed
 
 > No deployment. These steps are for a local dev loop only.
 
-### 1. Database
+### 1. Backend
 
-```bash
-docker compose up -d        # starts PostgreSQL on localhost:5432
-```
-
-### 2. Backend
+The default database is a local **SQLite file** — nothing to install or start.
+`alembic upgrade head` creates `backend/herozero.db`. (For PostgreSQL, set
+`DATABASE_URL` in `.env` before running migrations.)
 
 ```bash
 cd backend
@@ -100,13 +98,13 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env        # then edit if needed
-alembic upgrade head        # create tables
+alembic upgrade head        # creates the SQLite schema
 uvicorn app.main:app --reload --port 8000
 ```
 
 API docs: http://localhost:8000/docs
 
-### 3. Frontend
+### 2. Frontend
 
 ```bash
 cd frontend
@@ -123,6 +121,6 @@ npm run dev                 # http://localhost:5173
 | ---------------- | ------------------------------------------- |
 | Frontend         | React, TypeScript, Vite, Tailwind, shadcn UI |
 | Backend          | Python, FastAPI, SQLAlchemy 2 (async), Pydantic v2 |
-| Database         | PostgreSQL + Alembic migrations             |
+| Database         | SQLite (dev default) / PostgreSQL (prod), Alembic migrations |
 | Execution agent  | MQL5 EA (mocked for now)                     |
 | Real-time        | WebSocket (planned)                          |

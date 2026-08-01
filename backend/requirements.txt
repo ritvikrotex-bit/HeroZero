@@ -1,6 +1,7 @@
 fastapi==0.137.1
 uvicorn[standard]==0.49.0
 sqlalchemy[asyncio]==2.0.51
+aiosqlite==0.22.1
 psycopg[binary]==3.3.4
 alembic==1.18.4
 apscheduler==3.11.0
