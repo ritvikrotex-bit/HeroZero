@@ -124,3 +124,9 @@ npm run dev                 # http://localhost:5173
 | Database         | SQLite (dev default) / PostgreSQL (prod), Alembic migrations |
 | Execution agent  | MQL5 EA (mocked for now)                     |
 | Real-time        | WebSocket (planned)                          |
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
